@@ -136,7 +136,7 @@ struct DockPreferenceTests {
         #expect(DockPreference(defaults: defaults).showElapsedBadge)
     }
 
-    @Test("the badge setting leaves the Dock icon and the activation policy alone")
+    @Test("the badge setting announces once and leaves the Dock icon on")
     func badgeIsIndependentOfTheIcon() {
         // Arrange
         let preference = DockPreference(defaults: scratchDefaults())
@@ -148,6 +148,6 @@ struct DockPreferenceTests {
 
         // Assert
         #expect(preference.showInDock)
-        #expect(announced == 0)
+        #expect(announced == 1)
     }
 }

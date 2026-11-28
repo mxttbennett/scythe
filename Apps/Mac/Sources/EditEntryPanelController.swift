@@ -95,9 +95,9 @@ final class EditEntryPanelController {
     }
 
     func dismissIfClickingOutside(at point: NSPoint = NSEvent.mouseLocation) {
-        guard let window, window.isVisible,
-              !window.frame.contains(point)
-        else { return }
+        guard let window, window.isVisible else { return }
+        let owned = [window] + (window.childWindows ?? [])
+        guard !owned.contains(where: { $0.frame.contains(point) }) else { return }
         dismiss()
     }
 }

@@ -28,6 +28,33 @@ struct EditEntryPanelTests {
         #expect(!panel.isVisible)
     }
 
+    @Test("a click in a popover the editor owns leaves the editor open")
+    func clickInOwnedPopoverKeepsEditor() async throws {
+        // Arrange
+        let tracker = await makeTracker()
+        let history = HistoryModel(tracker: tracker, store: nil)
+        let entry = try #require(tracker.entries.first { !$0.isRunning })
+        let controller = EditEntryPanelController(tracker: tracker, history: history, uiScale: UIScalePreference())
+        defer { controller.dismiss() }
+        controller.present(entry)
+        let panel = try #require(controller.window)
+        let popover = NSWindow(
+            contentRect: NSRect(x: panel.frame.maxX + 10, y: panel.frame.minY, width: 100, height: 100),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        popover.isReleasedWhenClosed = false
+        panel.addChildWindow(popover, ordered: .above)
+        defer { popover.close() }
+
+        // Act
+        controller.dismissIfClickingOutside(at: NSPoint(x: popover.frame.midX, y: popover.frame.midY))
+
+        // Assert
+        #expect(controller.window === panel)
+    }
+
     private func makeTracker() async -> TimeTracker {
         let scratch = URL.temporaryDirectory.appending(path: "scythe-edit-panel-\(UUID().uuidString)")
         let tracker = TimeTracker(
