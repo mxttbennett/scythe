@@ -259,6 +259,19 @@ struct ExplorerView: View {
                 .keyboardShortcut(current.isRunning ? .space : "s")
                 Button("Delete…", role: .destructive) { deleting = entry }
             }
+            if ids.count == 1, let entry = rows.first(where: { $0.id == ids.first }) {
+                Divider()
+                Button("Show Only “\(entry.project.name)”") { state.filter.projectIDs = [entry.project.id] }
+                if let client = entry.client {
+                    Button("Show Only “\(client.name)”") { state.filter.clientIDs = [client.id] }
+                }
+                if !entry.noteText.isEmpty {
+                    Button("Copy Notes") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(entry.noteText, forType: .string)
+                    }
+                }
+            }
         } primaryAction: { ids in
             if ids.count == 1, let entry = rows.first(where: { $0.id == ids.first }), !entry.isLocked {
                 editing = entry
@@ -268,6 +281,9 @@ struct ExplorerView: View {
         .onKeyPress(.return, phases: .down) { _ in editSelected(in: rows) }
         .onKeyPress(keys: ["s"], phases: .down) { _ in toggleSelected(in: rows) }
         .onKeyPress(.space, phases: .down) { _ in toggleSelected(in: rows) }
+        .onDeleteCommand {
+            if let entry = selected(in: rows), !entry.isLocked { deleting = entry }
+        }
     }
 
     private func tableCell<Content: View>(

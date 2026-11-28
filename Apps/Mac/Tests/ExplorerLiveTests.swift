@@ -20,8 +20,8 @@ struct ExplorerLiveTests {
         let cell = render(LiveHours(tracker: tracker, entry: entry, format: HoursFormat(company: tracker.company)))
 
         // Assert
-        #expect(cell == render(Text("1:30").monospacedDigit()))
-        #expect(cell != render(Text("0:30").monospacedDigit()))
+        #expect(cell == render(runningCell("1:30")))
+        #expect(cell != render(runningCell("0:30")))
     }
 
     @Test("a stopped entry's cell shows its banked hours")
@@ -113,16 +113,17 @@ struct ExplorerLiveTests {
         #expect(short == long)
     }
 
-    @Test("wrapped notes show in full, however many lines that takes")
+    @Test("wrapped notes grow with their text and stop at three lines")
     func wrappedNotesGrowWithTheirText() {
         // Act
         let short = height(of: NotesCell(text: "1:1 w/ Devin", wraps: true))
         let twoLines = height(of: NotesCell(text: String(repeating: "Set the default tax rate. ", count: 12), wraps: true))
         let manyLines = height(of: NotesCell(text: Self.longNote, wraps: true))
+        let capped = height(of: NotesCell(text: Self.longNote + Self.longNote, wraps: true))
 
         // Assert
         #expect(twoLines > short)
-        #expect(manyLines > twoLines)
+        #expect(manyLines == capped)
     }
 
     @Test("the explorer follows the wrap setting")
@@ -176,6 +177,13 @@ struct ExplorerLiveTests {
     }
 
     private static let longNote = String(repeating: "Set the default tax rate to six decimals. ", count: 12)
+
+    private func runningCell(_ hours: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "timer").foregroundStyle(Color.accentColor)
+            Text(hours).monospacedDigit()
+        }
+    }
 
     private func height(of view: some View) -> CGFloat {
         let renderer = ImageRenderer(content: view.frame(width: 240))
