@@ -51,7 +51,7 @@ struct ExplorerView: View {
                     Label("Edit", systemImage: "pencil")
                 }
                 .disabled(selected(in: rows).map(\.isLocked) ?? true)
-                .help("Edit the selected entry")
+                .help("Edit the selected entry (↩)")
 
                 Button {
                     deleting = selected(in: rows)
@@ -59,7 +59,7 @@ struct ExplorerView: View {
                     Label("Delete", systemImage: "trash")
                 }
                 .disabled(selected(in: rows).map(\.isLocked) ?? true)
-                .help("Delete the selected entry")
+                .help("Delete the selected entry (⌫)")
 
                 Button {
                     export(rows)
@@ -159,14 +159,31 @@ struct ExplorerView: View {
         }
         .background(DateColumnMenu(preference: self.dateFormat))
         .contextMenu(forSelectionType: TrackedEntry.ID.self) { ids in
-            if ids.count == 1, let entry = rows.first(where: { $0.id == ids.first }), !entry.isLocked {
-                Button("Edit…") { editing = entry }
-                Button("Delete…", role: .destructive) { deleting = entry }
+            if ids.count == 1, let entry = rows.first(where: { $0.id == ids.first }) {
+                if !entry.isLocked {
+                    Button("Edit…") { editing = entry }
+                    Button("Delete…", role: .destructive) { deleting = entry }
+                    Divider()
+                }
+                Button("Show Only “\(entry.project.name)”") { state.filter.projectIDs = [entry.project.id] }
+                if let client = entry.client {
+                    Button("Show Only “\(client.name)”") { state.filter.clientIDs = [client.id] }
+                }
+                if !entry.noteText.isEmpty {
+                    Divider()
+                    Button("Copy Notes") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(entry.noteText, forType: .string)
+                    }
+                }
             }
         } primaryAction: { ids in
             if ids.count == 1, let entry = rows.first(where: { $0.id == ids.first }), !entry.isLocked {
                 editing = entry
             }
+        }
+        .onDeleteCommand {
+            if let entry = selected(in: rows), !entry.isLocked { deleting = entry }
         }
     }
 
@@ -262,6 +279,8 @@ struct EditEntrySheet: View {
     @State private var taskID: Int
     @State private var hoursAsOpened: String
     @State private var isConfirmingDelete = false
+    @State private var isChoosingProject = false
+    @State private var isChoosingTask = false
 
     init(entry: TrackedEntry, format: HoursFormat, asOf: Date = Date(), onDismiss: @escaping () -> Void = {}) {
         self.entry = entry
@@ -288,6 +307,10 @@ struct EditEntrySheet: View {
         return [entry.task] + tasks
     }
 
+    private var selectedTask: Reference? {
+        taskChoices.first { $0.id == taskID } ?? taskChoices.first
+    }
+
     private func label(_ client: Reference?, _ project: Reference) -> String {
         "\(client.map { "\($0.name) · " } ?? "")\(project.name)"
     }
@@ -304,14 +327,36 @@ struct EditEntrySheet: View {
             }
 
             Form {
-                Picker("Project", selection: $projectID) {
-                    ForEach(projects) { choice in
-                        Text(label(choice.client, choice.project)).tag(choice.id)
+                LabeledContent("Project") {
+                    SearchableChoiceMenu(
+                        title: "Project",
+                        current: projects.first { $0.id == projectID }.map { label($0.client, $0.project) } ?? "No projects",
+                        items: projects,
+                        selectedID: projectID,
+                        searchPrompt: "Search projects",
+                        emptyMessage: "No projects available.",
+                        isPresented: $isChoosingProject,
+                        showsTitle: false,
+                        label: { label($0.client, $0.project) },
+                        searchText: { "\($0.client?.name ?? "") \($0.project.name)" }
+                    ) { choice in
+                        projectID = choice.id
                     }
                 }
-                Picker("Task", selection: $taskID) {
-                    ForEach(taskChoices) { task in
-                        Text(task.name).tag(task.id)
+                LabeledContent("Task") {
+                    SearchableChoiceMenu(
+                        title: "Task",
+                        current: selectedTask?.name ?? "No tasks",
+                        items: taskChoices,
+                        selectedID: taskID,
+                        searchPrompt: "Search tasks",
+                        emptyMessage: "No tasks available for this project.",
+                        isPresented: $isChoosingTask,
+                        showsTitle: false,
+                        label: \.name,
+                        searchText: \.name
+                    ) { task in
+                        taskID = task.id
                     }
                 }
                 DatePicker("Date", selection: Binding(

@@ -190,6 +190,7 @@ struct TargetPicker: View {
 /// the secondary line instead, on the separator "Client · Project" already uses.
 private struct TargetRow: View {
     @Environment(\.uiScale) private var uiScale
+    @State private var isChoosingTask = false
     let entry: ProjectTargets
     let isSelected: Bool
     let budget: ProjectBudget?
@@ -269,6 +270,23 @@ private struct TargetRow: View {
             Text(task?.name ?? "")
                 .uiFont(.callout)
                 .lineLimit(1)
+        } else if entry.tasks.count > 8 {
+            SearchableChoiceMenu(
+                title: "Task",
+                current: task?.name ?? "",
+                items: entry.tasks,
+                selectedID: task?.id,
+                searchPrompt: "Search tasks",
+                emptyMessage: "No tasks available for this project.",
+                isPresented: $isChoosingTask,
+                showsTitle: false,
+                usesButtonBackground: false,
+                fillsAvailableWidth: false,
+                indicatorSystemImage: "chevron.down",
+                label: \.name,
+                searchText: \.name
+            ) { task = $0 }
+            .fixedSize()
         } else {
             Menu {
                 Picker("Task", selection: selectedTaskID) {

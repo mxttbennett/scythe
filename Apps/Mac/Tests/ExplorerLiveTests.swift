@@ -17,11 +17,11 @@ struct ExplorerLiveTests {
         entry.timerStartedAt = Date().addingTimeInterval(-3600)
 
         // Act
-        let cell = render(LiveHours(entry: entry, format: HoursFormat(company: tracker.company)).environment(tracker))
+        let cell = render(LiveHours(tracker: tracker, entry: entry, format: HoursFormat(company: tracker.company)))
 
         // Assert
-        #expect(cell == render(Text("1:30").monospacedDigit()))
-        #expect(cell != render(Text("0:30").monospacedDigit()))
+        #expect(cell == render(runningCell("1:30")))
+        #expect(cell != render(runningCell("0:30")))
     }
 
     @Test("a stopped entry's cell shows its banked hours")
@@ -32,7 +32,7 @@ struct ExplorerLiveTests {
         entry.bankedHours = 0.5
 
         // Act
-        let cell = render(LiveHours(entry: entry, format: HoursFormat(company: tracker.company)).environment(tracker))
+        let cell = render(LiveHours(tracker: tracker, entry: entry, format: HoursFormat(company: tracker.company)))
 
         // Assert
         #expect(cell == render(Text("0:30").monospacedDigit()))
@@ -186,6 +186,13 @@ struct ExplorerLiveTests {
         let renderer = ImageRenderer(content: view.environment(\.colorScheme, .light))
         renderer.scale = 2
         return renderer.nsImage?.tiffRepresentation ?? Data()
+    }
+
+    private func runningCell(_ hours: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "timer").foregroundStyle(Color.accentColor)
+            Text(hours).monospacedDigit()
+        }
     }
 
     private func makeTracker() async -> TimeTracker {

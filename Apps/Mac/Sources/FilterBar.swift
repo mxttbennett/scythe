@@ -6,7 +6,7 @@ struct FilterBar: View {
     @Environment(HistoryModel.self) private var history
     @Environment(DesktopState.self) private var state
 
-    @AppStorage("explorerWrapNotes") private var wrapNotes = true
+    @AppStorage("explorerWrapNotes") private var wrapNotes = false
     @State private var isChoosingRange = false
     @State private var isNamingQuery = false
     @State private var queryName = ""
@@ -39,10 +39,10 @@ struct FilterBar: View {
                     isNamingQuery = true
                 }
             }
-            if !state.filter.isEmpty || !wrapNotes {
+            if wrapNotes {
                 Button("Reset defaults") {
                     state.filter = EntryFilter()
-                    wrapNotes = true
+                    wrapNotes = false
                 }
             }
         }
@@ -124,36 +124,48 @@ struct FilterBar: View {
     }
 }
 
-/// A menu of checkable choices, titled with how many are on.
 private struct FacetMenu: View {
     let title: String
     let options: [Reference]
     @Binding var selection: Set<Int>
+    @State private var isPresented = false
 
     var body: some View {
-        Menu {
-            ForEach(options) { option in
-                Toggle(
-                    option.name,
-                    isOn: Binding(
-                        get: { selection.contains(option.id) },
-                        set: { isOn in
-                            if isOn { selection.insert(option.id) } else { selection.remove(option.id) }
-                        }
-                    )
-                )
+        Button { isPresented = true } label: {
+            HStack(spacing: 6) {
+                Text(selection.isEmpty ? title : "\(title) · \(selection.count.formatted())")
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
-            if !selection.isEmpty {
-                Divider()
-                Button("Clear") { selection = [] }
-            }
-        } label: {
-            Text(selection.isEmpty ? title : "\(title) · \(selection.count.formatted())")
         }
-        .fixedSize()
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .fixedSize(horizontal: true, vertical: false)
         .disabled(options.isEmpty)
         .accessibilityLabel(title)
         .accessibilityValue(selection.isEmpty ? "All" : "\(selection.count.formatted()) selected")
         .accessibilityHint("Choose one or more \(title.lowercased()) to filter entries.")
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            SearchableChoiceList(
+                items: options,
+                selectedIDs: selection,
+                searchPrompt: "Search \(title.lowercased())",
+                emptyMessage: "No \(title.lowercased()) available.",
+                label: \.name,
+                searchText: \.name,
+                clearSelection: { selection = [] },
+                activate: { option in
+                    if selection.contains(option.id) {
+                        selection.remove(option.id)
+                    } else {
+                        selection.insert(option.id)
+                    }
+                },
+                dismiss: { isPresented = false }
+            )
+        }
     }
 }

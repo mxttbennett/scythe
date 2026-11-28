@@ -71,7 +71,7 @@ struct AddEntryForm: View {
                 items: projects,
                 selectedID: selectedProject?.id,
                 searchPrompt: "Search projects",
-                emptyMessage: projects.isEmpty ? "No projects available." : "No projects match your search.",
+                emptyMessage: "No projects available.",
                 isPresented: $isChoosingProject,
                 label: Self.label,
                 searchText: Self.label
@@ -87,7 +87,7 @@ struct AddEntryForm: View {
                 items: selectedProject?.tasks ?? [],
                 selectedID: selectedTask?.id,
                 searchPrompt: "Search tasks",
-                emptyMessage: selectedProject?.tasks.isEmpty == false ? "No tasks match your search." : "No tasks available for this project.",
+                emptyMessage: "No tasks available for this project.",
                 isPresented: $isChoosingTask,
                 label: \.name,
                 searchText: \.name
@@ -180,29 +180,9 @@ struct AddEntryForm: View {
     }
 }
 
-enum ChoiceSearch {
-    static func filter<Item>(
-        _ items: [Item],
-        query: String,
-        searchText: (Item) -> String
-    ) -> [Item] {
-        let words = query.split(whereSeparator: \.isWhitespace).map { fold(String($0)) }
-        guard !words.isEmpty else { return items }
-        return items.filter { item in
-            let text = fold(searchText(item))
-            return words.allSatisfy { text.contains($0) }
-        }
-    }
-
-    private static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-    }
-}
-
-private struct SearchableChoiceMenu<Item: Identifiable>: View where Item.ID: Hashable {
+struct SearchableChoiceMenu<Item: Identifiable>: View where Item.ID: Hashable {
     @Environment(\.uiScale) private var uiScale
     @Environment(\.menuBarPickerPopoverTracking) private var trackPopover
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let title: String
     let current: String
@@ -211,183 +191,76 @@ private struct SearchableChoiceMenu<Item: Identifiable>: View where Item.ID: Has
     let searchPrompt: String
     let emptyMessage: String
     @Binding var isPresented: Bool
+    var showsTitle = true
+    var anchorSystemImage: String? = nil
+    var usesButtonBackground = true
+    var fillsAvailableWidth = true
+    var indicatorSystemImage: String? = "chevron.up.chevron.down"
     let label: (Item) -> String
     let searchText: (Item) -> String
+    var detail: ((Item) -> String)? = nil
     let choose: (Item) -> Void
-    @State private var query = ""
-    @State private var highlightedID: Item.ID?
-    @FocusState private var isSearchFocused: Bool
-
-    private var filteredItems: [Item] {
-        ChoiceSearch.filter(items, query: query, searchText: searchText)
-    }
-
-    private var highlightedIndex: Int {
-        guard let highlightedID,
-              let index = filteredItems.firstIndex(where: { $0.id == highlightedID })
-        else { return 0 }
-        return index
-    }
 
     var body: some View {
         HStack(spacing: 8 * uiScale) {
-            Text(title)
-                .uiFont(.callout)
-                .foregroundStyle(GlassInk.secondary)
-                .uiFrame(width: 56, alignment: .leading)
+            if showsTitle {
+                Text(title)
+                    .uiFont(.callout)
+                    .foregroundStyle(GlassInk.secondary)
+                    .uiFrame(width: 56, alignment: .leading)
+            }
             Button {
                 isPresented = true
             } label: {
                 HStack(spacing: 4 * uiScale) {
+                    if let anchorSystemImage {
+                        Image(systemName: anchorSystemImage)
+                            .accessibilityHidden(true)
+                    }
                     Text(current)
                         .uiFont(.callout)
                         .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .uiFont(.caption2)
-                        .opacity(0.6)
+                    if fillsAvailableWidth {
+                        Spacer(minLength: 4)
+                    }
+                    if let indicatorSystemImage {
+                        Image(systemName: indicatorSystemImage)
+                            .uiFont(.caption2)
+                            .fontWeight(.semibold)
+                            .opacity(0.6)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .uiPadding(.horizontal, 8)
                 .uiPadding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6 * uiScale))
+                .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
+                .background {
+                    if usesButtonBackground {
+                        RoundedRectangle(cornerRadius: 6 * uiScale)
+                            .fill(.quaternary.opacity(0.6))
+                    }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(title)
             .accessibilityValue(current)
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 8 * uiScale) {
-                    HStack(spacing: 6 * uiScale) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(GlassInk.secondary)
-                        TextField(searchPrompt, text: $query)
-                            .textFieldStyle(.plain)
-                            .focused($isSearchFocused)
-                            .onSubmit(chooseHighlighted)
-                        if !query.isEmpty {
-                            Button {
-                                query = ""
-                                isSearchFocused = true
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(GlassInk.tertiary)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Clear search")
-                            .accessibilityLabel("Clear search")
-                            .transition(.opacity)
-                        }
-                    }
-                    .uiPadding(.horizontal, 9)
-                    .uiPadding(.vertical, 7)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8 * uiScale))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: query.isEmpty)
-
-                    if filteredItems.isEmpty {
-                        Text(emptyMessage)
-                            .uiFont(.callout)
-                            .foregroundStyle(GlassInk.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .center)
-                    } else {
-                        ScrollViewReader { proxy in
-                            ScrollView {
-                                LazyVStack(spacing: 2 * uiScale) {
-                                    ForEach(filteredItems) { item in
-                                        choiceRow(item)
-                                            .id(item.id)
-                                    }
-                                }
-                            }
-                            .frame(maxHeight: 260 * uiScale)
-                            .onChange(of: highlightedID) { scrollToHighlight(proxy) }
-                        }
-                    }
-                }
-                .uiPadding(10)
-                .frame(width: 320 * uiScale)
-                .onKeyPress(.downArrow) { move(by: 1) }
-                .onKeyPress(.upArrow) { move(by: -1) }
-                .onKeyPress(.escape, phases: .down) { _ in
-                    isPresented = false
-                    return .handled
-                }
-                .onAppear { isSearchFocused = true }
+                SearchableChoiceList(
+                    items: items,
+                    selectedIDs: selectedID.map { [$0] } ?? [],
+                    searchPrompt: searchPrompt,
+                    emptyMessage: emptyMessage,
+                    label: label,
+                    searchText: searchText,
+                    detail: detail,
+                    activate: { item in
+                        isPresented = false
+                        choose(item)
+                    },
+                    dismiss: { isPresented = false }
+                )
             }
-            .onChange(of: items.map(\.id)) { _, _ in
-                guard isPresented else { return }
-                if !filteredItems.contains(where: { $0.id == highlightedID }) {
-                    highlightedID = filteredItems.first?.id
-                }
-            }
-            .onChange(of: query) { _, _ in
-                highlightedID = filteredItems.first?.id
-            }
-            .onChange(of: isPresented) { _, presented in
-                trackPopover(presented)
-                isSearchFocused = presented
-                guard presented else { return }
-                query = ""
-                highlightedID = items.first?.id
-            }
-        }
-    }
-
-    private func choiceRow(_ item: Item) -> some View {
-        let isHighlighted = item.id == highlightedID
-        let isSelected = item.id == selectedID
-        return Button {
-            isPresented = false
-            choose(item)
-        } label: {
-            HStack(spacing: 8 * uiScale) {
-                Image(systemName: "checkmark")
-                    .uiFont(.caption)
-                    .frame(width: 12 * uiScale)
-                    .opacity(isSelected ? 1 : 0)
-                    .accessibilityHidden(true)
-                Text(label(item))
-                    .uiFont(.callout)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .uiPadding(.horizontal, 8)
-            .uiPadding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(isHighlighted ? Color.white : Color.primary)
-            .background(
-                isHighlighted ? Color.accentColor : Color.clear,
-                in: RoundedRectangle(cornerRadius: 6 * uiScale)
-            )
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label(item))
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private func move(by offset: Int) -> KeyPress.Result {
-        guard !filteredItems.isEmpty else { return .ignored }
-        let index = min(max(highlightedIndex + offset, 0), filteredItems.count - 1)
-        highlightedID = filteredItems[index].id
-        return .handled
-    }
-
-    private func chooseHighlighted() {
-        guard filteredItems.indices.contains(highlightedIndex) else { return }
-        let item = filteredItems[highlightedIndex]
-        isPresented = false
-        choose(item)
-    }
-
-    private func scrollToHighlight(_ proxy: ScrollViewProxy) {
-        guard filteredItems.indices.contains(highlightedIndex) else { return }
-        let id = filteredItems[highlightedIndex].id
-        if reduceMotion {
-            proxy.scrollTo(id)
-        } else {
-            withAnimation(.easeOut(duration: 0.14)) {
-                proxy.scrollTo(id)
-            }
+            .onChange(of: isPresented) { _, presented in trackPopover(presented) }
         }
     }
 }

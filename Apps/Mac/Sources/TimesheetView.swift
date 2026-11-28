@@ -10,6 +10,7 @@ struct TimesheetView: View {
     @State private var weekStart: CalendarDate?
     /// Rows the user added for a project and task that have nothing logged this week yet.
     @State private var addedTargets: [TimerTarget] = []
+    @State private var isChoosingTarget = false
 
     private var currentWeekStart: CalendarDate {
         weekStart ?? CalendarDate.today().startOfWeek(weekStart: history.weekStart)
@@ -116,15 +117,19 @@ struct TimesheetView: View {
     private func header(start: CalendarDate, sheet: Timesheet, format: HoursFormat) -> some View {
         HStack(spacing: 10) {
             Button { weekStart = start.adding(days: -7) } label: { Image(systemName: "chevron.left") }
-                .help("Previous week")
+                .help("Previous week (⌘[)")
                 .accessibilityLabel("Previous week")
+                .keyboardShortcut("[")
             Button { weekStart = start.adding(days: 7) } label: { Image(systemName: "chevron.right") }
-                .help("Next week")
+                .help("Next week (⌘])")
                 .accessibilityLabel("Next week")
+                .keyboardShortcut("]")
             Text("\(start.startOfDay().formatted(.dateTime.month(.abbreviated).day())) – \(sheet.days[6].startOfDay().formatted(.dateTime.month(.abbreviated).day().year()))")
                 .font(.headline)
             Button("This Week") { weekStart = nil }
                 .disabled(weekStart == nil)
+                .help("Back to this week (⌘T)")
+                .keyboardShortcut("t")
             Spacer()
             addMenu(sheet: sheet)
         }
@@ -136,12 +141,23 @@ struct TimesheetView: View {
         let existing = Set(sheet.rows.map(\.id) + addedTargets.map(\.id))
         let candidates = Self.orderedUniqueTargets(tracker.frequentTargets + tracker.targets, excluding: existing)
 
-        return Menu {
-            ForEach(candidates.prefix(40)) { target in
-                Button("\(target.projectLabel) — \(target.task.name)") { addedTargets.append(target) }
-            }
-        } label: {
-            Label("Add Row", systemImage: "plus")
+        return SearchableChoiceMenu(
+            title: "Add Row",
+            current: "Add Row",
+            items: candidates,
+            selectedID: nil,
+            searchPrompt: "Search projects and tasks",
+            emptyMessage: "No rows available to add.",
+            isPresented: $isChoosingTarget,
+            showsTitle: false,
+            anchorSystemImage: "plus",
+            fillsAvailableWidth: false,
+            indicatorSystemImage: nil,
+            label: \.project.name,
+            searchText: { "\($0.project.name) \($0.client?.name ?? "") \($0.task.name)" },
+            detail: { "\($0.client.map { "\($0.name) · " } ?? "")\($0.task.name)" }
+        ) { target in
+            addedTargets.append(target)
         }
         .fixedSize()
         .disabled(candidates.isEmpty)

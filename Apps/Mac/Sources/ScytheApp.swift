@@ -84,7 +84,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #endif
         return HistoryModel(tracker: tracker)
     }()
-    private lazy var desktopState = DesktopState(store: Self.isDemo ? nil : SavedQueryStore())
+    private lazy var desktopState = Self.isDemo
+        ? DesktopState(store: nil, defaults: Self.demoDefaults)
+        : DesktopState()
+
+    /// Demo shares the app's bundle id, so keep its filter out of the real preferences.
+    private static var demoDefaults: UserDefaults {
+        let suite = "com.mxttbennett.scythe.demo"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
     private lazy var desktop = DesktopWindowController(
         tracker: tracker,
         history: historyModel,
